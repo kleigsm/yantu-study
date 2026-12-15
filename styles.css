@@ -970,6 +970,101 @@ label {
   width: auto;
 }
 
+/* ---------- AI paste ---------- */
+
+.ai-paste {
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 14px;
+  background: #fafbff;
+}
+
+.ai-paste summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  font-size: 13.5px;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+
+.ai-paste summary::-webkit-details-marker {
+  display: none;
+}
+
+.ai-paste summary::before {
+  content: "▸";
+  color: var(--accent);
+  margin-right: 2px;
+}
+
+.ai-paste[open] summary::before {
+  content: "▾";
+}
+
+.ai-paste summary > span:first-of-type {
+  flex: 1;
+}
+
+.ai-paste-body {
+  margin-top: 10px;
+}
+
+.ai-parse-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.ai-feedback {
+  margin: 8px 0 0;
+  min-height: 1.2em;
+  color: var(--muted);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ai-feedback.warn {
+  color: #b45309;
+}
+
+.ai-note-box {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.ai-note-box .card-head {
+  margin-bottom: 4px;
+}
+
+.ai-note-box h4 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.ai-note-box textarea {
+  margin-top: 6px;
+  background: #f8f9fd;
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Microsoft YaHei", monospace;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.ai-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
 /* ---------- forms ---------- */
 
 .form-grid {
