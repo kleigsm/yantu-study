@@ -147,6 +147,34 @@
             <h3 id="review-form-title">新增复习条目</h3>
             <span class="muted small">复习间隔：1 → 3 → 7 → 14 → 30 → 60 → 120 天</span>
           </div>
+
+          <details class="ai-paste" id="ai-paste-box" open>
+            <summary>
+              <span>从 AI 粘贴整理</span>
+              <span class="muted small">豆包 / DeepSeek · 支持错题、知识点、公式</span>
+            </summary>
+            <div class="ai-paste-body">
+              <p class="muted small">把 AI 按提示词整理的内容粘到下面，解析后会自动填入下方表单；检查无误再保存。完整笔记可复制到 Obsidian。只在本机处理，不会上传。</p>
+              <textarea id="ai-paste-input" rows="5" aria-label="粘贴 AI 整理内容" placeholder="粘贴包含【复习卡】和【完整笔记】的 AI 输出…"></textarea>
+              <div class="ai-parse-row">
+                <button type="button" class="btn primary small" id="ai-parse-btn">解析并填入表单</button>
+                <button type="button" class="btn small" id="ai-read-clipboard">读取剪贴板并解析</button>
+                <button type="button" class="btn ghost small" id="ai-clear-paste">清空</button>
+              </div>
+              <p class="small ai-feedback" id="ai-parse-feedback" role="status" aria-live="polite"></p>
+              <div id="ai-note-box" class="ai-note-box hidden">
+                <div class="card-head">
+                  <h4>完整笔记（复制到 Obsidian）</h4>
+                </div>
+                <p class="muted small" id="ai-note-location"></p>
+                <textarea id="ai-note-output" rows="8" readonly aria-label="生成的 Obsidian 笔记"></textarea>
+                <div class="ai-note-actions">
+                  <button type="button" class="btn primary small" id="ai-copy-note">复制完整笔记</button>
+                </div>
+              </div>
+            </div>
+          </details>
+
           <form id="review-form" class="form-grid">
             <label class="span-2">标题 <span class="req">*</span>
               <input id="rf-title" type="text" maxlength="120" required placeholder="例如：等价无穷小替换的常见错误">
