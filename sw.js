@@ -1,5 +1,5 @@
 /* 研途 Service Worker：网络优先，离线时使用上一次缓存的页面资源。 */
-const CACHE = 'yantu-v3';
+const CACHE = 'yantu-v5';
 const ASSETS = [
   './',
   './index.html',
