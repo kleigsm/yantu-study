@@ -12,6 +12,19 @@
   const DEFAULT_GOAL_MIN = 480;
   const INTERVALS = [0, 1, 3, 7, 14, 30, 60, 120];
   const TYPES = ['错题', '知识点', '公式'];
+  const AI_FIELD_ALIASES = {
+    '标题': 'title',
+    '科目': 'subject',
+    '类型': 'type',
+    '章节': 'chapter',
+    '来源': 'source',
+    '错因': 'errorType',
+    '一句话要点': 'answer',
+    '答案要点': 'answer',
+    '要点': 'answer',
+    '笔记链接': 'link',
+    '链接': 'link'
+  };
   const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
   const SUBJECTS = [
@@ -256,6 +269,7 @@
     logDate: null,
     timerSubjectId: null,
     timerTaskId: '',
+    aiFullNote: '',
     lastDay: todayStr()
   };
 
@@ -307,6 +321,15 @@
     rfAnswer: byId('rf-answer'),
     rfSubmit: byId('rf-submit'),
     rfCancel: byId('rf-cancel'),
+    aiPasteInput: byId('ai-paste-input'),
+    aiParseBtn: byId('ai-parse-btn'),
+    aiReadClipboard: byId('ai-read-clipboard'),
+    aiClearPaste: byId('ai-clear-paste'),
+    aiParseFeedback: byId('ai-parse-feedback'),
+    aiNoteBox: byId('ai-note-box'),
+    aiNoteLocation: byId('ai-note-location'),
+    aiNoteOutput: byId('ai-note-output'),
+    aiCopyNote: byId('ai-copy-note'),
     statCards: byId('stat-cards'),
     stat14dTotal: byId('stat-14d-total'),
     chartDaily: byId('chart-daily'),
@@ -627,6 +650,358 @@
     els.rfAnswer.value = r.answer || '';
   }
 
+  /* ---------------- AI paste parsing ---------------- */
+
+  function mapAiSubject(raw) {
+    const v = String(raw || '').trim();
+    if (!v) return '';
+    if (/高数|高等数学/i.test(v)) return 'math-gaoshu';
+    if (/线代|线性代数/i.test(v)) return 'math-xiandai';
+    if (/数据结构/i.test(v)) return '408-ds';
+    if (/计组|计算机组成原理|组成原理/i.test(v)) return '408-co';
+    if (/操作系统|(^|[^a-z])os([^a-z]|$)/i.test(v)) return '408-os';
+    if (/计网|计算机网络|网络/i.test(v)) return '408-cn';
+    if (/英语|english/i.test(v)) return 'english';
+    if (/政治|politics/i.test(v)) return 'politics';
+    return '';
+  }
+
+  function mapAiType(raw) {
+    const v = String(raw || '').trim();
+    if (!v) return '';
+    if (/错题/.test(v)) return '错题';
+    if (/知识点|概念|知识/.test(v)) return '知识点';
+    if (/公式|定理/.test(v)) return '公式';
+    return '';
+  }
+
+  function mapAiError(raw) {
+    const v = String(raw || '').trim();
+    if (!v || /^(不适用|无|没有|—|-|－|n\/?a)$/i.test(v)) return '';
+    if (/概念/.test(v)) return '概念不清';
+    if (/审题|题意/.test(v)) return '审题失误';
+    if (/计算/.test(v)) return '计算错误';
+    if (/方法|思路|不会/.test(v)) return '方法不会';
+    if (/遗忘|忘记|记错/.test(v)) return '遗忘';
+    if (/其他/.test(v)) return '其他';
+    return '__unknown__';
+  }
+
+  function parseAiFields(text) {
+    const fields = {};
+    const re = /^(标题|科目|类型|章节|来源|错因|一句话要点|答案要点|要点|笔记链接|链接)\s*[:：]\s*(.*)$/;
+    String(text || '').replace(/\r\n?/g, '\n').split('\n').forEach((line) => {
+      let clean = line.trim();
+      clean = clean.replace(/^(?:>\s*)+/, '');
+      clean = clean.replace(/^(?:[-*+]\s+|\d+[.)、]\s+)+/, '');
+      clean = clean.replace(/\*\*|__/g, '').trim();
+      const m = clean.match(re);
+      if (!m) return;
+      const key = AI_FIELD_ALIASES[m[1]];
+      const val = m[2].trim();
+      if (key && !fields[key]) fields[key] = val;
+    });
+    return fields;
+  }
+
+  function stripAiFrontmatter(md) {
+    return String(md || '').replace(/^---\s*\n[\s\S]*?\n---\s*\n?/, '').trim();
+  }
+
+  function parseAiPaste(text) {
+    const warnings = [];
+    const raw = String(text || '').replace(/\r\n?/g, '\n').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+    if (!raw) return { error: '请先粘贴 AI 整理的内容' };
+
+    let cardText = raw;
+    let noteText = '';
+    const noteMarker = raw.search(/【\s*完整笔记\s*】/);
+    if (noteMarker >= 0) {
+      const tail = raw.slice(noteMarker);
+      const marker = tail.match(/^【\s*完整笔记\s*】\s*/);
+      cardText = raw.slice(0, noteMarker);
+      noteText = tail.slice(marker ? marker[0].length : 0).trim();
+    }
+    const cardMarker = cardText.search(/【\s*复习卡\s*】/);
+    if (cardMarker >= 0) {
+      const tail = cardText.slice(cardMarker);
+      const marker = tail.match(/^【\s*复习卡\s*】\s*/);
+      cardText = tail.slice(marker ? marker[0].length : 0);
+    }
+    if (!noteText) {
+      const lines = cardText.split('\n');
+      const idx = lines.findIndex((line) => /^##\s+/.test(line.trim()));
+      if (idx > 0) {
+        const head = lines.slice(0, idx).join('\n');
+        if (/^(?:[-*+>\s]*)(?:标题|科目|类型|一句话要点)\s*[:：]/m.test(head)) {
+          noteText = lines.slice(idx).join('\n').trim();
+          cardText = head;
+        }
+      }
+    }
+
+    const fields = parseAiFields(cardText);
+    if (!Object.keys(fields).length) {
+      return { error: '没有识别到【复习卡】字段。请确认 AI 按提示词输出，并复制了完整内容。' };
+    }
+
+    let title = (fields.title || '').trim();
+    if (!title) {
+      const h1 = noteText.match(/^#\s+(.+)$/m);
+      if (h1) {
+        title = h1[1].trim();
+        warnings.push('未识别到标题，已用笔记的一级标题');
+      } else {
+        warnings.push('未识别到标题，请手动补充');
+      }
+    }
+    title = title.slice(0, 120);
+
+    const subjectRaw = (fields.subject || '').trim();
+    const subjectId = mapAiSubject(subjectRaw);
+    if (!subjectId) {
+      warnings.push(subjectRaw ? `科目“${subjectRaw.slice(0, 30)}”未识别，请手动选择` : '未识别到科目，请手动选择');
+    }
+
+    const errorMapped = mapAiError(fields.errorType);
+    let type = mapAiType(fields.type);
+    if (!type) {
+      if (fields.errorType && errorMapped && errorMapped !== '__unknown__') type = '错题';
+      else if (/^##\s*我的错误思路/m.test(noteText)) type = '错题';
+      else type = '知识点';
+      warnings.push(fields.type
+        ? `类型“${fields.type.slice(0, 20)}”未识别，暂按“${type}”处理`
+        : `未识别到类型，暂按“${type}”处理`);
+    }
+
+    let errorType = '';
+    if (type === '错题' && fields.errorType) {
+      if (errorMapped === '__unknown__') warnings.push(`错因“${fields.errorType.slice(0, 20)}”未识别，请手动选择`);
+      else errorType = errorMapped || '';
+    }
+
+    let answer = (fields.answer || '').trim();
+    if (!answer) warnings.push('未识别到一句话要点，请手动补充');
+    answer = answer.slice(0, 5000);
+
+    let link = '';
+    if (fields.link) {
+      link = safeUrl(fields.link);
+      if (!link) warnings.push('笔记链接格式不支持，已忽略');
+    }
+
+    const fullNote = stripAiFrontmatter(noteText);
+    if (!fullNote) warnings.push('未检测到【完整笔记】部分，未生成可复制的 Obsidian 笔记');
+
+    return {
+      title,
+      subjectId,
+      subjectRaw,
+      type,
+      chapter: (fields.chapter || '').trim().slice(0, 60),
+      source: (fields.source || '').trim().slice(0, 80),
+      errorType,
+      answer,
+      link,
+      fullNote,
+      warnings
+    };
+  }
+
+  function yamlQuoted(v) {
+    return `"${String(v ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, ' ')}"`;
+  }
+
+  function suggestNoteFolder(subjectId, type) {
+    if (!subjectId) return '';
+    if (type === '错题') {
+      if (subjectId === 'math-gaoshu' || subjectId === 'math-xiandai') return '05-错题/数学二';
+      if (subjectId.startsWith('408-')) return '05-错题/408';
+      if (subjectId === 'english') return '05-错题/英语';
+      if (subjectId === 'politics') return '05-错题/政治';
+      return '';
+    }
+    if (subjectId === 'math-gaoshu') return type === '公式' ? '01-数学二/公式卡' : '01-数学二/高数';
+    if (subjectId === 'math-xiandai') return type === '公式' ? '01-数学二/公式卡' : '01-数学二/线代';
+    if (subjectId === '408-ds') return '02-408/数据结构';
+    if (subjectId === '408-co') return '02-408/计算机组成原理';
+    if (subjectId === '408-os') return '02-408/操作系统';
+    if (subjectId === '408-cn') return '02-408/计算机网络';
+    if (subjectId === 'english') return '03-英语';
+    if (subjectId === 'politics') return '04-政治';
+    return '';
+  }
+
+  function suggestNoteFileName(title) {
+    const clean = String(title || '')
+      .replace(/[\\/:*?"<>|#^\[\]]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/[. ]+$/, '')
+      .slice(0, 60);
+    return clean || '未命名笔记';
+  }
+
+  function buildObsidianNote(parsed) {
+    const sub = SUBJECT_MAP[parsed.subjectId];
+    const subjectDisplay = sub ? sub.name : (parsed.subjectRaw || '待补充');
+    const lines = ['---'];
+    if (parsed.type === '错题') {
+      lines.push('type: mistake');
+      lines.push(`subject: ${yamlQuoted(subjectDisplay)}`);
+      lines.push(`chapter: ${yamlQuoted(parsed.chapter)}`);
+      lines.push(`topic: ${yamlQuoted(parsed.title || '未命名笔记')}`);
+      if (parsed.source) lines.push(`source: ${yamlQuoted(parsed.source)}`);
+      if (parsed.errorType) lines.push(`errorType: ${yamlQuoted(parsed.errorType)}`);
+      lines.push('status: 未掌握');
+    } else {
+      lines.push('type: concept');
+      lines.push(`subject: ${yamlQuoted(subjectDisplay)}`);
+      lines.push(`chapter: ${yamlQuoted(parsed.chapter)}`);
+      if (parsed.source) lines.push(`source: ${yamlQuoted(parsed.source)}`);
+      lines.push('status: 学习中');
+    }
+    lines.push(`created: ${todayStr()}`);
+    lines.push('---');
+    lines.push('');
+    lines.push(`# ${parsed.title || '未命名笔记'}`);
+    lines.push('');
+
+    let body = String(parsed.fullNote || '').replace(/^\s*#\s+[^\n]+\n+/, '').trim();
+    if (!body && parsed.answer) body = `## 一句话要点\n\n${parsed.answer}`;
+    if (body) lines.push(body);
+    return `${lines.join('\n').trim()}\n`;
+  }
+
+  function applyAiParsedToForm(parsed) {
+    els.rfTitle.value = parsed.title || '';
+    if (parsed.subjectId && SUBJECT_MAP[parsed.subjectId]) els.rfSubject.value = parsed.subjectId;
+    if (TYPES.includes(parsed.type)) els.rfType.value = parsed.type;
+    els.rfChapter.value = parsed.chapter || '';
+    els.rfSource.value = parsed.source || '';
+    els.rfError.value = parsed.errorType || '';
+    els.rfLink.value = parsed.link || '';
+    els.rfAnswer.value = parsed.answer || '';
+  }
+
+  function parseAndFillAi() {
+    const parsed = parseAiPaste(els.aiPasteInput.value || '');
+    if (parsed.error) {
+      ui.aiFullNote = '';
+      els.aiParseFeedback.textContent = parsed.error;
+      els.aiParseFeedback.classList.add('warn');
+      els.aiNoteBox.classList.add('hidden');
+      els.aiNoteOutput.value = '';
+      els.aiNoteLocation.textContent = '';
+      return;
+    }
+    applyAiParsedToForm(parsed);
+    ui.aiFullNote = parsed.fullNote || '';
+    if (parsed.fullNote) {
+      els.aiNoteOutput.value = buildObsidianNote(parsed);
+      const folder = suggestNoteFolder(parsed.subjectId, parsed.type);
+      const name = suggestNoteFileName(parsed.title);
+      els.aiNoteLocation.textContent = folder
+        ? `建议保存到：${folder}/${name}.md`
+        : '科目未识别：请先在表单里选好科目，再决定保存到哪个目录。';
+      els.aiNoteBox.classList.remove('hidden');
+    } else {
+      els.aiNoteOutput.value = '';
+      els.aiNoteLocation.textContent = '';
+      els.aiNoteBox.classList.add('hidden');
+    }
+    if (parsed.warnings.length) {
+      els.aiParseFeedback.textContent = `已填入表单，请检查：${parsed.warnings.join('；')}`;
+      els.aiParseFeedback.classList.add('warn');
+    } else {
+      els.aiParseFeedback.textContent = '已填入表单，请检查后保存。';
+      els.aiParseFeedback.classList.remove('warn');
+    }
+  }
+
+  function refreshAiNoteFromForm() {
+    if (!ui.aiFullNote) return;
+    const subjectId = els.rfSubject.value;
+    const type = TYPES.includes(els.rfType.value) ? els.rfType.value : '错题';
+    const parsed = {
+      title: els.rfTitle.value.trim(),
+      subjectId,
+      subjectRaw: SUBJECT_MAP[subjectId] ? SUBJECT_MAP[subjectId].name : '',
+      type,
+      chapter: els.rfChapter.value.trim(),
+      source: els.rfSource.value.trim(),
+      errorType: type === '错题' ? (els.rfError.value || '') : '',
+      answer: els.rfAnswer.value.trim(),
+      fullNote: ui.aiFullNote
+    };
+    els.aiNoteOutput.value = buildObsidianNote(parsed);
+    const folder = suggestNoteFolder(subjectId, type);
+    els.aiNoteLocation.textContent = folder
+      ? `建议保存到：${folder}/${suggestNoteFileName(parsed.title)}.md`
+      : '科目未识别：请先在表单里选好科目，再决定保存到哪个目录。';
+    els.aiNoteBox.classList.remove('hidden');
+  }
+
+  function clearAiPaste() {
+    ui.aiFullNote = '';
+    els.aiPasteInput.value = '';
+    els.aiParseFeedback.textContent = '';
+    els.aiParseFeedback.classList.remove('warn');
+    els.aiNoteBox.classList.add('hidden');
+    els.aiNoteOutput.value = '';
+    els.aiNoteLocation.textContent = '';
+  }
+
+  async function copyTextToClipboard(text) {
+    if (!text) return false;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (err) {
+      console.warn('Clipboard API 复制失败，尝试回退', err);
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (err) {
+      console.warn('复制失败', err);
+      return false;
+    }
+  }
+
+  async function readClipboardAndParse() {
+    if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+      els.aiParseFeedback.textContent = '当前浏览器不支持读取剪贴板，请手动粘贴到文本框。';
+      els.aiParseFeedback.classList.add('warn');
+      return;
+    }
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!text || !text.trim()) {
+        els.aiParseFeedback.textContent = '剪贴板是空的。';
+        els.aiParseFeedback.classList.add('warn');
+        return;
+      }
+      els.aiPasteInput.value = text;
+      parseAndFillAi();
+    } catch (err) {
+      console.warn('读取剪贴板失败', err);
+      els.aiParseFeedback.textContent = '没有拿到剪贴板权限，请手动长按粘贴到文本框。';
+      els.aiParseFeedback.classList.add('warn');
+    }
+  }
+
   function selectReviewTab(tab) {
     if (tab === 'new') {
       if (ui.editingReviewId) resetReviewForm();
@@ -880,6 +1255,7 @@
     const r = state.reviews.find((x) => x.id === id);
     if (!r) return;
     ui.reviewTab = 'new';
+    clearAiPaste();
     fillReviewForm(r);
     renderReview();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -944,6 +1320,7 @@
         : SUBJECTS[0].id;
       ui.timerTaskId = '';
       ui.lastDay = todayStr();
+      clearAiPaste();
       resetReviewForm();
       saveState();
       renderAll();
@@ -1158,6 +1535,11 @@
       });
       saveState();
       resetReviewForm({ keepSubject: data.subjectId, keepType: data.type });
+      ui.aiFullNote = '';
+      if (!els.aiNoteBox.classList.contains('hidden')) {
+        els.aiParseFeedback.textContent = '复习卡已保存；上方完整笔记仍可复制到 Obsidian。';
+        els.aiParseFeedback.classList.remove('warn');
+      }
       showToast('已保存，并加入今日复习');
       renderAll();
       els.rfTitle.focus();
@@ -1167,6 +1549,18 @@
       resetReviewForm();
       ui.reviewTab = 'all';
       renderReview();
+    });
+
+    ['input', 'change'].forEach((evt) => {
+      els.reviewForm.addEventListener(evt, refreshAiNoteFromForm);
+    });
+
+    els.aiParseBtn.addEventListener('click', parseAndFillAi);
+    els.aiReadClipboard.addEventListener('click', readClipboardAndParse);
+    els.aiClearPaste.addEventListener('click', clearAiPaste);
+    els.aiCopyNote.addEventListener('click', async () => {
+      const ok = await copyTextToClipboard(els.aiNoteOutput.value);
+      showToast(ok ? '已复制完整笔记，可粘贴到 Obsidian' : '复制失败，请长按笔记框手动复制');
     });
 
     els.setSave.addEventListener('click', () => {
