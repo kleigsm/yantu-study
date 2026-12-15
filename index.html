@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#4f6ef7">
+  <meta name="description" content="研途：面向 408 与数二备考的本地优先学习台。计时、任务、错题复习排期与统计。">
+  <title>研途 · 考研学习台</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <noscript>
+    <div class="noscript">这个页面需要启用 JavaScript 才能记录学习数据。</div>
+  </noscript>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">研</span>
+        <div>
+          <h1>研途</h1>
+          <p class="brand-sub">408 · 数二 学习台</p>
+        </div>
+      </div>
+      <div class="countdown" id="exam-countdown" aria-live="polite"></div>
+    </header>
+
+    <main id="main">
+      <!-- 今日 -->
+      <section class="view active" id="view-today" aria-label="今日">
+        <div class="hero card">
+          <div>
+            <p class="eyebrow" id="today-date"></p>
+            <h2>今天也要稳稳推进</h2>
+            <p class="hero-sub">先完成最重要的三件事，剩下的交给时间。</p>
+          </div>
+          <div class="hero-art" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card timer-card">
+            <div class="card-head">
+              <h3>专注计时</h3>
+              <span class="pill" id="timer-status">未开始</span>
+            </div>
+            <div class="timer-display" id="timer-display" aria-live="off">00:00:00</div>
+            <div class="subject-pills" id="timer-subjects" aria-label="选择计时科目"></div>
+            <div class="timer-controls">
+              <select id="timer-task" aria-label="关联任务"></select>
+              <div class="timer-buttons">
+                <button type="button" class="btn primary" id="timer-toggle">开始</button>
+                <button type="button" class="btn ghost hidden" id="timer-stop">结束并记录</button>
+              </div>
+            </div>
+            <p class="muted small">计时状态会保存在本机，刷新页面不会丢失。</p>
+            <details class="manual">
+              <summary>手动补录一段学习</summary>
+              <form id="manual-form" class="manual-form">
+                <select id="manual-subject" aria-label="补录科目" required></select>
+                <input id="manual-minutes" type="number" min="1" max="1440" step="1" placeholder="分钟" aria-label="补录分钟数" required>
+                <input id="manual-date" type="date" aria-label="补录日期" required>
+                <input id="manual-note" type="text" maxlength="100" placeholder="备注（可选）" aria-label="补录备注">
+                <button type="submit" class="btn small">添加</button>
+              </form>
+            </details>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>今日任务</h3>
+              <span class="pill" id="task-count">0 / 0</span>
+            </div>
+            <form id="task-form" class="task-form">
+              <input id="task-input" type="text" maxlength="100" placeholder="例如：高数 第3章 习题 1-10" aria-label="新任务" required>
+              <select id="task-subject" aria-label="任务科目"></select>
+              <button type="submit" class="btn primary">添加</button>
+            </form>
+            <ul id="task-list" class="task-list"></ul>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h3>今日概览</h3>
+            </div>
+            <div class="mini-stats" id="today-overview"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>每日复盘</h3>
+              <span class="pill" id="log-date"></span>
+            </div>
+            <label class="field-label" for="log-problem">今天最大的问题</label>
+            <textarea id="log-problem" rows="2" maxlength="500" placeholder="例如：极限计算里等价无穷小用错了条件"></textarea>
+            <label class="field-label" for="log-tomorrow">明天第一件事</label>
+            <textarea id="log-tomorrow" rows="2" maxlength="500" placeholder="例如：先把错题本里 3 道高数题重做一遍"></textarea>
+            <div class="log-actions">
+              <button type="button" class="btn small primary" id="log-save">保存复盘</button>
+              <span class="muted small" id="log-saved"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 复习 -->
+      <section class="view" id="view-review" aria-label="复习">
+        <div class="view-head">
+          <div>
+            <p class="eyebrow">复习</p>
+            <h2>记忆靠的是按时见面</h2>
+          </div>
+          <div class="segmented" role="tablist" aria-label="复习视图">
+            <button type="button" class="seg-btn active" role="tab" data-rtab="due" aria-selected="true">今日复习 <span class="badge" id="due-count">0</span></button>
+            <button type="button" class="seg-btn" role="tab" data-rtab="all" aria-selected="false">题库</button>
+            <button type="button" class="seg-btn" role="tab" data-rtab="new" aria-selected="false">新增</button>
+          </div>
+        </div>
+
+        <div id="review-due" class="review-list"></div>
+
+        <div id="review-all" class="hidden">
+          <div class="card toolbar-card">
+            <div class="toolbar">
+              <input id="review-search" type="search" placeholder="搜索标题、章节、来源、要点…" aria-label="搜索题库">
+              <select id="review-filter-subject" aria-label="按科目筛选"><option value="">全部科目</option></select>
+              <select id="review-filter-type" aria-label="按类型筛选">
+                <option value="">全部类型</option>
+                <option value="错题">错题</option>
+                <option value="知识点">知识点</option>
+                <option value="公式">公式</option>
+              </select>
+            </div>
+          </div>
+          <div id="review-all-list" class="review-all-list"></div>
+        </div>
+
+        <div id="review-new" class="card hidden">
+          <div class="card-head">
+            <h3 id="review-form-title">新增复习条目</h3>
+            <span class="muted small">复习间隔：1 → 3 → 7 → 14 → 30 → 60 → 120 天</span>
+          </div>
+          <form id="review-form" class="form-grid">
+            <label class="span-2">标题 <span class="req">*</span>
+              <input id="rf-title" type="text" maxlength="120" required placeholder="例如：等价无穷小替换的常见错误">
+            </label>
+            <label>科目
+              <select id="rf-subject" required></select>
+            </label>
+            <label>类型
+              <select id="rf-type">
+                <option value="错题">错题</option>
+                <option value="知识点">知识点</option>
+                <option value="公式">公式</option>
+              </select>
+            </label>
+            <label>章节
+              <input id="rf-chapter" type="text" maxlength="60" placeholder="如 高数·极限">
+            </label>
+            <label>来源
+              <input id="rf-source" type="text" maxlength="80" placeholder="如 1000题 第3章第15题">
+            </label>
+            <label>错因
+              <select id="rf-error">
+                <option value="">不适用</option>
+                <option value="概念不清">概念不清</option>
+                <option value="审题失误">审题失误</option>
+                <option value="计算错误">计算错误</option>
+                <option value="方法不会">方法不会</option>
+                <option value="遗忘">遗忘</option>
+                <option value="其他">其他</option>
+              </select>
+            </label>
+            <label>笔记链接
+              <input id="rf-link" type="text" maxlength="500" placeholder="obsidian:// 或 https:// 链接（可选）">
+            </label>
+            <label class="span-2">一句话要点 / 答案 <span class="req">*</span>
+              <textarea id="rf-answer" rows="4" required placeholder="复习时先回忆，再点开这里。写关键结论即可。"></textarea>
+            </label>
+            <div class="form-actions span-2">
+              <button type="submit" class="btn primary" id="rf-submit">保存并加入今日复习</button>
+              <button type="button" class="btn ghost hidden" id="rf-cancel">取消编辑</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- 统计 -->
+      <section class="view" id="view-stats" aria-label="统计">
+        <div class="view-head">
+          <div>
+            <p class="eyebrow">统计</p>
+            <h2>看见时间花在哪里</h2>
+          </div>
+        </div>
+
+        <div class="stat-grid" id="stat-cards"></div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>近 14 天学习时长</h3>
+            <span class="pill" id="stat-14d-total"></span>
+          </div>
+          <div class="bar-chart" id="chart-daily"></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h3>各科时长（近 7 天）</h3>
+            </div>
+            <div id="chart-subjects" class="hbar-list"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h3>错因分布</h3>
+            </div>
+            <div id="chart-errors" class="hbar-list"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>近 12 周热力图</h3>
+            <div class="heat-legend" aria-hidden="true">少
+              <span class="heat-cell l0"></span>
+              <span class="heat-cell l1"></span>
+              <span class="heat-cell l2"></span>
+              <span class="heat-cell l3"></span>
+              <span class="heat-cell l4"></span>
+              多
+            </div>
+          </div>
+          <div class="heatmap" id="heatmap"></div>
+          <p class="muted small" id="heatmap-note"></p>
+        </div>
+      </section>
+
+      <!-- 设置 -->
+      <section class="view" id="view-settings" aria-label="设置">
+        <div class="view-head">
+          <div>
+            <p class="eyebrow">设置</p>
+            <h2>把节奏调成自己的</h2>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h3>考试与目标</h3>
+            </div>
+            <label class="field-label" for="set-exam">初试日期</label>
+            <input id="set-exam" type="date">
+            <label class="field-label" for="set-goal">每日学习目标（分钟）</label>
+            <input id="set-goal" type="number" min="30" max="1440" step="10">
+            <div class="log-actions">
+              <button type="button" class="btn primary" id="set-save">保存设置</button>
+            </div>
+            <p class="muted small">28 届初试按 2027-12-25 预填，官方公布后可以修改。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>数据备份</h3>
+            </div>
+            <p class="muted small">数据保存在本机浏览器里。清浏览器数据或换设备前，先导出 JSON；建议每周导出一次。</p>
+            <div class="backup-actions">
+              <button type="button" class="btn primary" id="export-btn">导出 JSON</button>
+              <label class="btn file-btn">导入 JSON
+                <input type="file" id="import-file" accept="application/json,.json">
+              </label>
+            </div>
+            <p class="muted small" id="data-summary"></p>
+          </div>
+        </div>
+
+        <div class="card notice">
+          <h3>云同步（下一阶段）</h3>
+          <p class="muted small">第一版先保证本地稳定、不联网；下一步用 Supabase 做电脑和手机同步，登录后自动同步。</p>
+        </div>
+      </section>
+    </main>
+
+    <nav class="tabbar" aria-label="主导航">
+      <button type="button" class="tab active" data-view="today" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <span>今日</span>
+      </button>
+      <button type="button" class="tab" data-view="review">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.7L20 8"/><path d="M20 4v4h-4"/><path d="M20 12a8 8 0 0 1-13.7 5.7L4 16"/><path d="M4 20v-4h4"/></svg>
+        <span>复习</span>
+      </button>
+      <button type="button" class="tab" data-view="stats">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10"/><path d="M12 20V4"/><path d="M19 20v-7"/></svg>
+        <span>统计</span>
+      </button>
+      <button type="button" class="tab" data-view="settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.03-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
+        <span>设置</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
